@@ -29,7 +29,8 @@ echo "      Git Bash 配置完成。"
 # 2. 配置 Windows PowerShell ($PROFILE)
 echo "[2/5] 正在配置 Windows PowerShell..."
 if command -v powershell.exe >/dev/null 2>&1; then
-  CLI_PROXY_PORT="$PORT" powershell.exe -NoProfile -ExecutionPolicy Bypass -Command - << 'PS_EOF'
+  TMP_PS_PROFILE=$(mktemp /tmp/cli_proxy_profile_XXXXXX.ps1)
+  cat << 'PS_EOF' > "$TMP_PS_PROFILE"
 $port = $env:CLI_PROXY_PORT
 if (!(Test-Path -Path $PROFILE)) {
     New-Item -ItemType File -Path $PROFILE -Force | Out-Null
@@ -65,6 +66,8 @@ function agy   { Invoke-WithCliProxy 'agy'   @args }
 
 Set-Content -Path $PROFILE -Value ($content.TrimEnd() + "`r`n`r`n" + $block + "`r`n") -Encoding UTF8
 PS_EOF
+  CLI_PROXY_PORT="$PORT" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$TMP_PS_PROFILE")"
+  rm -f "$TMP_PS_PROFILE"
   echo "      PowerShell 配置完成。"
 else
   echo "      未检测到 powershell.exe，已跳过。"
@@ -95,7 +98,8 @@ echo "      GitHub 专属代理配置完成。"
 # 5. 配置 Chrome & Antigravity 桌面端快捷方式代理
 echo "[5/5] 正在配置 Chrome / Antigravity 桌面端快捷方式代理..."
 if command -v powershell.exe >/dev/null 2>&1; then
-  CLI_PROXY_PORT="$PORT" powershell.exe -NoProfile -ExecutionPolicy Bypass -Command - << 'APPS_EOF' || true
+  TMP_PS_APPS=$(mktemp /tmp/cli_proxy_apps_XXXXXX.ps1)
+  cat << 'APPS_EOF' > "$TMP_PS_APPS"
 $port = $env:CLI_PROXY_PORT
 $flag = "--proxy-server=`"http://127.0.0.1:$port`""
 $shell = New-Object -ComObject WScript.Shell
@@ -115,15 +119,13 @@ foreach ($dir in $searchDirs) {
     Get-ChildItem -Path $dir -Filter "*.lnk" -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
         try {
             $lnk = $shell.CreateShortcut($_.FullName)
-            # Chrome: 直接追加启动参数
             if ($lnk.TargetPath -match 'chrome\.exe$') {
                 $args = ($lnk.Arguments -replace '--proxy-server=("[^"]*"|\S+)', '').Trim()
                 $lnk.Arguments = if ($args) { "$args $flag" } else { $flag }
                 $lnk.Save()
-                Write-Host "      已更新 Chrome: $($_.Name)"
+                Write-Host "      Updated Chrome: $($_.Name)"
                 $updated++
             }
-            # Antigravity: 使用无黑框 VBS 启动器注入进程级环境变量 + 启动参数
             elseif ($lnk.TargetPath -match 'antigravity\.exe$' -or ($lnk.TargetPath -match 'wscript\.exe$' -and $lnk.Arguments -match 'launch_antigravity\.vbs')) {
                 $vbsPath = Join-Path $launcherDir 'launch_antigravity.vbs'
                 $exePath = if ($lnk.TargetPath -match 'antigravity\.exe$') { $lnk.TargetPath } else { ($lnk.IconLocation -split ',')[0] }
@@ -145,21 +147,23 @@ sh.Run """$exePath"" --proxy-server=http://127.0.0.1:$port", 1, False
                     $lnk.WorkingDirectory = Split-Path $exePath -Parent
                     $lnk.IconLocation = "$exePath,0"
                     $lnk.Save()
-                    Write-Host "      已更新 Antigravity (环境变量注入): $($_.Name)"
+                    Write-Host "      Updated Antigravity (env-proxy): $($_.Name)"
                     $updated++
                 }
             }
         } catch {
-            Write-Host "      跳过无权限修改的快捷方式: $($_.FullName)"
+            Write-Host "      Skipped read-only shortcut: $($_.FullName)"
         }
     }
 }
 if ($updated -gt 0) {
-    Write-Host "      共更新 $updated 个桌面端快捷方式（彻底退出软件后双击图标生效）。"
+    Write-Host "      Updated $updated desktop shortcut(s) (restart apps to take effect)."
 } else {
-    Write-Host "      未找到可修改的 Chrome/Antigravity 快捷方式，已跳过。"
+    Write-Host "      No Chrome/Antigravity shortcuts found, skipped."
 }
 APPS_EOF
+  CLI_PROXY_PORT="$PORT" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$TMP_PS_APPS")"
+  rm -f "$TMP_PS_APPS"
 fi
 
 echo "=========================================="
