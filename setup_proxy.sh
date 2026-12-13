@@ -6,12 +6,12 @@ PORT="${1:-7897}"
 NO_PAUSE="${2:-}"
 
 echo "=========================================="
-echo " 开始配置 Codex & Antigravity 局部代理"
+echo " 开始配置 CLI & 常用工具局部代理"
 echo " 目标代理端口: 127.0.0.1:${PORT}"
 echo "=========================================="
 
 # 1. 配置 Git Bash (~/.bashrc & ~/.bash_profile)
-echo "[1/3] 正在配置 Git Bash..."
+echo "[1/5] 正在配置 Git Bash..."
 touch ~/.bashrc ~/.bash_profile
 sed -i '/# >>> cli-proxy-setup >>>/,/# <<< cli-proxy-setup <<</d' ~/.bashrc
 
@@ -27,7 +27,7 @@ grep -q 'source ~/.bashrc' ~/.bash_profile 2>/dev/null || echo 'if [ -f ~/.bashr
 echo "      Git Bash 配置完成。"
 
 # 2. 配置 Windows PowerShell ($PROFILE)
-echo "[2/3] 正在配置 Windows PowerShell..."
+echo "[2/5] 正在配置 Windows PowerShell..."
 if command -v powershell.exe >/dev/null 2>&1; then
   CLI_PROXY_PORT="$PORT" powershell.exe -NoProfile -ExecutionPolicy Bypass -Command - << 'PS_EOF'
 $port = $env:CLI_PROXY_PORT
@@ -71,7 +71,7 @@ else
 fi
 
 # 3. 开启 Codex 沙箱联网权限 (~/.codex/config.toml)
-echo "[3/3] 正在配置 ~/.codex/config.toml..."
+echo "[3/5] 正在配置 ~/.codex/config.toml..."
 mkdir -p ~/.codex
 CODEX_CFG="$HOME/.codex/config.toml"
 touch "$CODEX_CFG"
@@ -84,6 +84,49 @@ elif grep -Eq '^\[sandbox_workspace_write\]' "$CODEX_CFG"; then
 else
   printf '\n[sandbox_workspace_write]\nnetwork_access = true\n' >> "$CODEX_CFG"
   echo "      已追加 [sandbox_workspace_write] 联网配置。"
+fi
+
+# 4. 配置 Git 仅对 GitHub 走代理
+echo "[4/5] 正在配置 Git (仅 GitHub 走代理)..."
+git config --global http.https://github.com.proxy "http://127.0.0.1:${PORT}"
+git config --global https.https://github.com.proxy "http://127.0.0.1:${PORT}"
+echo "      GitHub 专属代理配置完成。"
+
+# 5. 配置桌面 Google Chrome 快捷方式默认走代理
+echo "[5/5] 正在配置 Google Chrome 桌面快捷方式代理..."
+if command -v powershell.exe >/dev/null 2>&1; then
+  CLI_PROXY_PORT="$PORT" powershell.exe -NoProfile -ExecutionPolicy Bypass -Command - << 'CHROME_EOF' || true
+$port = $env:CLI_PROXY_PORT
+$flag = "--proxy-server=`"http://127.0.0.1:$port`""
+$shell = New-Object -ComObject WScript.Shell
+$desktops = @(
+    [Environment]::GetFolderPath('Desktop'),
+    [Environment]::GetFolderPath('CommonDesktopDirectory')
+) | Select-Object -Unique
+
+$updated = 0
+foreach ($dir in $desktops) {
+    if (!(Test-Path $dir)) { continue }
+    Get-ChildItem -Path $dir -Filter "*Chrome*.lnk" -ErrorAction SilentlyContinue | ForEach-Object {
+        $lnk = $shell.CreateShortcut($_.FullName)
+        if ($lnk.TargetPath -match 'chrome\.exe$') {
+            $args = ($lnk.Arguments -replace '--proxy-server="[^"]*"', '').Trim()
+            $lnk.Arguments = if ($args) { "$args $flag" } else { $flag }
+            try {
+                $lnk.Save()
+                $updated++
+            } catch {
+                Write-Host "      跳过无权限修改的公共快捷方式: $($_.FullName)"
+            }
+        }
+    }
+}
+if ($updated -gt 0) {
+    Write-Host "      已更新 $updated 个 Chrome 桌面快捷方式（重启 Chrome 后生效）。"
+} else {
+    Write-Host "      未在桌面找到可修改的 Chrome 快捷方式，已跳过。"
+}
+CHROME_EOF
 fi
 
 echo "=========================================="
