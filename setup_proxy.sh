@@ -11,14 +11,13 @@ echo " 目标代理端口: 127.0.0.1:${PORT}"
 echo "=========================================="
 
 # 1. 配置 Git Bash (~/.bashrc & ~/.bash_profile)
-echo "[1/5] 正在配置 Git Bash..."
+echo "[1/4] 正在配置 Git Bash..."
 touch ~/.bashrc ~/.bash_profile
 sed -i '/# >>> cli-proxy-setup >>>/,/# <<< cli-proxy-setup <<</d' ~/.bashrc
 
 cat << EOF >> ~/.bashrc
 # >>> cli-proxy-setup >>>
 export PATH="\$PATH:\$APPDATA/npm"
-alias codex='HTTP_PROXY="http://127.0.0.1:${PORT}" HTTPS_PROXY="http://127.0.0.1:${PORT}" ALL_PROXY="socks5://127.0.0.1:${PORT}" http_proxy="http://127.0.0.1:${PORT}" https_proxy="http://127.0.0.1:${PORT}" all_proxy="socks5://127.0.0.1:${PORT}" codex'
 alias agy='HTTP_PROXY="http://127.0.0.1:${PORT}" HTTPS_PROXY="http://127.0.0.1:${PORT}" ALL_PROXY="socks5://127.0.0.1:${PORT}" http_proxy="http://127.0.0.1:${PORT}" https_proxy="http://127.0.0.1:${PORT}" all_proxy="socks5://127.0.0.1:${PORT}" agy'
 # <<< cli-proxy-setup <<<
 EOF
@@ -27,7 +26,7 @@ grep -q 'source ~/.bashrc' ~/.bash_profile 2>/dev/null || echo 'if [ -f ~/.bashr
 echo "      Git Bash 配置完成。"
 
 # 2. 配置 Windows PowerShell ($PROFILE)
-echo "[2/5] 正在配置 Windows PowerShell..."
+echo "[2/4] 正在配置 Windows PowerShell..."
 if command -v powershell.exe >/dev/null 2>&1; then
   TMP_PS_PROFILE=$(mktemp /tmp/cli_proxy_profile_XXXXXX.ps1)
   cat << 'PS_EOF' > "$TMP_PS_PROFILE"
@@ -59,8 +58,7 @@ function Invoke-WithCliProxy {
         foreach (`$v in `$vars) { [Environment]::SetEnvironmentVariable(`$v, `$backup[`$v], 'Process') }
     }
 }
-function codex { Invoke-WithCliProxy 'codex' @args }
-function agy   { Invoke-WithCliProxy 'agy'   @args }
+function agy { Invoke-WithCliProxy 'agy' @args }
 # <<< cli-proxy-setup <<<
 "@
 
@@ -73,30 +71,14 @@ else
   echo "      未检测到 powershell.exe，已跳过。"
 fi
 
-# 3. 开启 Codex 沙箱联网权限 (~/.codex/config.toml)
-echo "[3/5] 正在配置 ~/.codex/config.toml..."
-mkdir -p ~/.codex
-CODEX_CFG="$HOME/.codex/config.toml"
-touch "$CODEX_CFG"
-
-if grep -Eq '^[[:space:]]*network_access[[:space:]]*=[[:space:]]*true' "$CODEX_CFG"; then
-  echo "      已开启 network_access = true，无需重复修改。"
-elif grep -Eq '^\[sandbox_workspace_write\]' "$CODEX_CFG"; then
-  sed -i '/^\[sandbox_workspace_write\]/a network_access = true' "$CODEX_CFG"
-  echo "      已在现有 [sandbox_workspace_write] 下添加 network_access = true。"
-else
-  printf '\n[sandbox_workspace_write]\nnetwork_access = true\n' >> "$CODEX_CFG"
-  echo "      已追加 [sandbox_workspace_write] 联网配置。"
-fi
-
-# 4. 配置 Git 仅对 GitHub 走代理
-echo "[4/5] 正在配置 Git (仅 GitHub 走代理)..."
+# 3. 配置 Git 仅对 GitHub 走代理
+echo "[3/4] 正在配置 Git (仅 GitHub 走代理)..."
 git config --global http.https://github.com.proxy "http://127.0.0.1:${PORT}"
 git config --global https.https://github.com.proxy "http://127.0.0.1:${PORT}"
 echo "      GitHub 专属代理配置完成。"
 
-# 5. 配置 Chrome & Antigravity 桌面端快捷方式代理
-echo "[5/5] 正在配置 Chrome / Antigravity 桌面端快捷方式代理..."
+# 4. 配置 Chrome & Antigravity 桌面端快捷方式代理
+echo "[4/4] 正在配置 Chrome / Antigravity 桌面端快捷方式代理..."
 if command -v powershell.exe >/dev/null 2>&1; then
   TMP_PS_APPS=$(mktemp /tmp/cli_proxy_apps_XXXXXX.ps1)
   cat << 'APPS_EOF' > "$TMP_PS_APPS"
