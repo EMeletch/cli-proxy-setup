@@ -112,7 +112,7 @@ foreach ($dir in $searchDirs) {
     Get-ChildItem -Path $dir -Filter "*.lnk" -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
         try {
             $lnk = $shell.CreateShortcut($_.FullName)
-            if ($lnk.TargetPath -match '(chrome|antigravity|codex)\.exe$') {
+            if ($lnk.TargetPath -match '(chrome|antigravity|codex|chatgpt)\.exe$') {
                 $args = ($lnk.Arguments -replace '--proxy-server=("[^"]*"|\S+)', '').Trim()
                 $lnk.Arguments = if ($args) { "$args $flag" } else { $flag }
                 $lnk.Save()
