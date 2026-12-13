@@ -92,47 +92,48 @@ git config --global http.https://github.com.proxy "http://127.0.0.1:${PORT}"
 git config --global https.https://github.com.proxy "http://127.0.0.1:${PORT}"
 echo "      GitHub 专属代理配置完成。"
 
-# 5. 配置桌面 Google Chrome 快捷方式默认走代理
-echo "[5/5] 正在配置 Google Chrome 桌面快捷方式代理..."
+# 5. 配置 Chrome / Antigravity / Codex 桌面端快捷方式默认走代理
+echo "[5/5] 正在配置 Chrome / Antigravity / Codex 桌面端快捷方式代理..."
 if command -v powershell.exe >/dev/null 2>&1; then
-  CLI_PROXY_PORT="$PORT" powershell.exe -NoProfile -ExecutionPolicy Bypass -Command - << 'CHROME_EOF' || true
+  CLI_PROXY_PORT="$PORT" powershell.exe -NoProfile -ExecutionPolicy Bypass -Command - << 'APPS_EOF' || true
 $port = $env:CLI_PROXY_PORT
 $flag = "--proxy-server=`"http://127.0.0.1:$port`""
 $shell = New-Object -ComObject WScript.Shell
-$desktops = @(
+$searchDirs = @(
     [Environment]::GetFolderPath('Desktop'),
-    [Environment]::GetFolderPath('CommonDesktopDirectory')
-) | Select-Object -Unique
+    [Environment]::GetFolderPath('CommonDesktopDirectory'),
+    [Environment]::GetFolderPath('Programs'),
+    [Environment]::GetFolderPath('CommonPrograms'),
+    (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar')
+) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
 
 $updated = 0
-foreach ($dir in $desktops) {
-    if (!(Test-Path $dir)) { continue }
-    Get-ChildItem -Path $dir -Filter "*Chrome*.lnk" -ErrorAction SilentlyContinue | ForEach-Object {
-        $lnk = $shell.CreateShortcut($_.FullName)
-        if ($lnk.TargetPath -match 'chrome\.exe$') {
-            $args = ($lnk.Arguments -replace '--proxy-server="[^"]*"', '').Trim()
-            $lnk.Arguments = if ($args) { "$args $flag" } else { $flag }
-            try {
+foreach ($dir in $searchDirs) {
+    Get-ChildItem -Path $dir -Filter "*.lnk" -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+        try {
+            $lnk = $shell.CreateShortcut($_.FullName)
+            if ($lnk.TargetPath -match '(chrome|antigravity|codex)\.exe$') {
+                $args = ($lnk.Arguments -replace '--proxy-server=("[^"]*"|\S+)', '').Trim()
+                $lnk.Arguments = if ($args) { "$args $flag" } else { $flag }
                 $lnk.Save()
+                Write-Host "      已更新: $($_.Name)"
                 $updated++
-            } catch {
-                Write-Host "      跳过无权限修改的公共快捷方式: $($_.FullName)"
             }
+        } catch {
+            Write-Host "      跳过无权限修改的快捷方式: $($_.FullName)"
         }
     }
 }
 if ($updated -gt 0) {
-    Write-Host "      已更新 $updated 个 Chrome 桌面快捷方式（重启 Chrome 后生效）。"
+    Write-Host "      共更新 $updated 个桌面端快捷方式（彻底退出对应软件后重启生效）。"
 } else {
-    Write-Host "      未在桌面找到可修改的 Chrome 快捷方式，已跳过。"
+    Write-Host "      未找到可修改的 Chrome/Antigravity/Codex 快捷方式，已跳过。"
 }
-CHROME_EOF
+APPS_EOF
 fi
 
 echo "=========================================="
-echo " 全部配置完成！请重新打开终端，然后运行："
-echo '   agy -p "只读回复OK，不要调用任何工具" --output-format json'
-echo " 进行连通性验证。"
+echo " 全部配置完成！请重新打开终端和对应桌面端软件。"
 echo "=========================================="
 
 if [ "$NO_PAUSE" != "--no-pause" ]; then
