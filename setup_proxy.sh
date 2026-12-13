@@ -92,13 +92,16 @@ git config --global http.https://github.com.proxy "http://127.0.0.1:${PORT}"
 git config --global https.https://github.com.proxy "http://127.0.0.1:${PORT}"
 echo "      GitHub 专属代理配置完成。"
 
-# 5. 配置 Chrome / Antigravity / Codex 桌面端快捷方式默认走代理
-echo "[5/5] 正在配置 Chrome / Antigravity / Codex 桌面端快捷方式代理..."
+# 5. 配置 Chrome & Antigravity 桌面端快捷方式代理
+echo "[5/5] 正在配置 Chrome / Antigravity 桌面端快捷方式代理..."
 if command -v powershell.exe >/dev/null 2>&1; then
   CLI_PROXY_PORT="$PORT" powershell.exe -NoProfile -ExecutionPolicy Bypass -Command - << 'APPS_EOF' || true
 $port = $env:CLI_PROXY_PORT
 $flag = "--proxy-server=`"http://127.0.0.1:$port`""
 $shell = New-Object -ComObject WScript.Shell
+$launcherDir = Join-Path $env:USERPROFILE '.cli-proxy'
+if (!(Test-Path $launcherDir)) { New-Item -ItemType Directory -Path $launcherDir -Force | Out-Null }
+
 $searchDirs = @(
     [Environment]::GetFolderPath('Desktop'),
     [Environment]::GetFolderPath('CommonDesktopDirectory'),
@@ -112,12 +115,39 @@ foreach ($dir in $searchDirs) {
     Get-ChildItem -Path $dir -Filter "*.lnk" -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
         try {
             $lnk = $shell.CreateShortcut($_.FullName)
-            if ($lnk.TargetPath -match '(chrome|antigravity|codex|chatgpt)\.exe$') {
+            # Chrome: 直接追加启动参数
+            if ($lnk.TargetPath -match 'chrome\.exe$') {
                 $args = ($lnk.Arguments -replace '--proxy-server=("[^"]*"|\S+)', '').Trim()
                 $lnk.Arguments = if ($args) { "$args $flag" } else { $flag }
                 $lnk.Save()
-                Write-Host "      已更新: $($_.Name)"
+                Write-Host "      已更新 Chrome: $($_.Name)"
                 $updated++
+            }
+            # Antigravity: 使用无黑框 VBS 启动器注入进程级环境变量 + 启动参数
+            elseif ($lnk.TargetPath -match 'antigravity\.exe$' -or ($lnk.TargetPath -match 'wscript\.exe$' -and $lnk.Arguments -match 'launch_antigravity\.vbs')) {
+                $vbsPath = Join-Path $launcherDir 'launch_antigravity.vbs'
+                $exePath = if ($lnk.TargetPath -match 'antigravity\.exe$') { $lnk.TargetPath } else { ($lnk.IconLocation -split ',')[0] }
+                if ($exePath -and (Test-Path $exePath)) {
+                    $vbs = @"
+Set sh = CreateObject("WScript.Shell")
+Set env = sh.Environment("Process")
+env("HTTP_PROXY") = "http://127.0.0.1:$port"
+env("HTTPS_PROXY") = "http://127.0.0.1:$port"
+env("ALL_PROXY") = "socks5://127.0.0.1:$port"
+env("http_proxy") = "http://127.0.0.1:$port"
+env("https_proxy") = "http://127.0.0.1:$port"
+env("all_proxy") = "socks5://127.0.0.1:$port"
+sh.Run """$exePath"" --proxy-server=http://127.0.0.1:$port", 1, False
+"@
+                    Set-Content -Path $vbsPath -Value $vbs -Encoding ASCII
+                    $lnk.TargetPath = "$env:WINDIR\System32\wscript.exe"
+                    $lnk.Arguments = "`"$vbsPath`""
+                    $lnk.WorkingDirectory = Split-Path $exePath -Parent
+                    $lnk.IconLocation = "$exePath,0"
+                    $lnk.Save()
+                    Write-Host "      已更新 Antigravity (环境变量注入): $($_.Name)"
+                    $updated++
+                }
             }
         } catch {
             Write-Host "      跳过无权限修改的快捷方式: $($_.FullName)"
@@ -125,9 +155,9 @@ foreach ($dir in $searchDirs) {
     }
 }
 if ($updated -gt 0) {
-    Write-Host "      共更新 $updated 个桌面端快捷方式（彻底退出对应软件后重启生效）。"
+    Write-Host "      共更新 $updated 个桌面端快捷方式（彻底退出软件后双击图标生效）。"
 } else {
-    Write-Host "      未找到可修改的 Chrome/Antigravity/Codex 快捷方式，已跳过。"
+    Write-Host "      未找到可修改的 Chrome/Antigravity 快捷方式，已跳过。"
 }
 APPS_EOF
 fi
