@@ -1,0 +1,8 @@
+1.运行脚本
+在当前目录下打开git bash，右键粘贴下面这行代码：
+./setup_proxy.sh 7897 --no-pause
+结果验证：依次输出 [1/4] 到 [4/4]，且 [4/4] 打印出 Updated Chrome 和 Updated Antigravity (env-proxy)。
+2.清理残留进程并重启生效
+再右键粘贴下行代码：
+taskkill //F //IM Antigravity.exe 2>/dev/null || true
+结果验证：重新打开 Git Bash 终端，并在 Clash 关闭虚拟网卡的状态下双击桌面 Antigravity 图标，能正常对话即更新完成。
